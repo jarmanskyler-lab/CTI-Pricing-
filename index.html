@@ -122,6 +122,19 @@
   .pw-table select.pct { min-width:54px; padding:4px 2px; font-size:11.5px; min-height:32px; }
   .pw-table input[type="checkbox"] { width:18px; height:18px; }
   .pw-table input.pw-sell-linked { background:var(--emerald-50); border-color:var(--emerald-600); }
+  /* pw-fit: fixed-layout tables that always fit the screen width (no sideways scroll) */
+  .pw-table.pw-fit { table-layout:fixed; width:100%; }
+  .pw-fit th { font-size:10.5px; padding:5px 2px; line-height:1.15; }
+  .pw-fit td { padding:4px 2px; overflow:hidden; }
+  .pw-fit td.mono { font-size:10.5px; padding:4px 2px; letter-spacing:0; white-space:nowrap; }
+  .pw-fit td.grade-name { white-space:normal; padding-left:6px; word-break:break-word; font-size:12px; }
+  .pw-fit th:first-child { padding-left:6px; }
+  .pw-fit select.pct { min-width:0; width:100%; padding:3px 0; font-size:11.5px; min-height:30px; -webkit-appearance:none; appearance:none; text-align:center; text-align-last:center; background-image:none; border-radius:6px; }
+  .pw-fit input.num { min-width:0; width:100%; padding:5px 2px; font-size:11.5px; text-align:center; }
+  .pw-fit .variant-note { font-size:9.5px; line-height:1.2; }
+  .pw-sub { display:block; font-size:9.5px; font-weight:400; color:var(--stone-400); letter-spacing:0; line-height:1.2; }
+  .pw-name-btn { border:none; background:none; padding:0; font:inherit; font-weight:700; color:var(--stone-900); text-align:left; cursor:pointer; }
+  .pw-pencil { color:var(--stone-400); font-weight:400; font-size:10px; }
   #purchaseFieldFormWrap select.pct { text-align:center; }
   #purchaseFieldFormWrap select.pct option { text-align:center; }
   .pw-locked-text { display:inline-block; padding:5px 3px; font-size:12.5px; font-weight:500; }
@@ -130,10 +143,31 @@
     font-size:12px; font-weight:600; padding:8px 10px; min-height:36px;
   }
   .pw-btn-danger { color:var(--red-600); border-color:var(--red-600); }
+  @page { size: letter portrait; margin: 8mm; }
   @media print {
     .header, .tabs, #lockToggle, .no-print { display:none !important; }
     body { background:#fff; }
-    .card { box-shadow:none; border:1px solid #ccc; }
+    .card { box-shadow:none; border:1px solid #ccc; margin:0 0 6px; break-inside:avoid; }
+    /* Purchase worksheet: squeeze to a single page */
+    .wrap { max-width:none !important; padding:0 !important; }
+    #tabPurchase .card-head { padding:6px 10px 2px; }
+    #tabPurchase .card-head p { display:none; }
+    #tabPurchase .card-head h2 { font-size:13px; }
+    #tabPurchase .card-body { padding:4px 8px; }
+    #tabPurchase .pw-fit th { font-size:9.5px; padding:2px; }
+    #tabPurchase .pw-fit td { padding:2px; }
+    #tabPurchase .pw-fit td.mono { font-size:10.5px; }
+    #tabPurchase .pw-fit td.grade-name { font-size:11px; }
+    #tabPurchase .pw-fit .variant-note, #tabPurchase .pw-sub { font-size:8.5px; }
+    #tabPurchase #purchaseFarmTotals { display:grid; grid-template-columns:1fr 1fr; column-gap:18px; }
+    #tabPurchase #purchaseFarmTotals .row { padding:2px 0; min-height:0; }
+    #tabPurchase #purchaseFarmTotals .footer-note { grid-column:1 / -1; margin:2px 0 0; }
+    #tabPurchase .pw-fit input.num, #tabPurchase .pw-fit select.pct { min-height:0; height:20px; padding:1px 2px; font-size:10px; }
+    #tabPurchase #purchaseWorksheetSelect { height:22px; font-size:11px; }
+    .wrap > .footer-note { display:none !important; }
+    #farmerCard { display:none !important; }
+    body.print-farmer #tabPurchase > .card, body.print-farmer #purchaseContent > .card:not(#farmerCard) { display:none !important; }
+    body.print-farmer #farmerCard { display:block !important; }
   }
 
   .lock-btn { display:flex; align-items:center; gap:5px; border:1px solid var(--stone-300); border-radius:6px; background:#fff; padding:7px 11px; font-size:12px; font-weight:600; color:var(--stone-600); white-space:nowrap; }
@@ -157,7 +191,7 @@
         <p id="tabSubtitle">FOB through CNF, three markets</p>
       </div>
     </div>
-    <button id="lockToggle" class="lock-btn locked">🔒 Locked</button>
+    <button id="lockToggle" class="lock-btn locked">🔓 Unlock</button>
     <div class="tabs">
       <button id="tabBtnCalc" class="active">Calculate</button>
       <button id="tabBtnPriceList">Price List</button>
@@ -196,12 +230,14 @@
             </div>
             <button class="switch on" id="toggleFumigation"><span class="knob"></span></button>
           </div>
-          <div class="toggle-row" id="wrapToggleRow">
-            <div>
-              <div class="field-label">Include Wrap</div>
-              <div class="field-hint" id="wrapToggleHint">$15/MT when on · all markets</div>
+          <div id="wrapToggleRows">
+            <div class="toggle-row">
+              <div>
+                <div class="field-label">Add Wrap</div>
+                <div class="field-hint" id="wrapToggleHint">Japan &amp; Middle East · Korea always includes it</div>
+              </div>
+              <button class="switch" id="toggleWrap"><span class="knob"></span></button>
             </div>
-            <button class="switch on" id="toggleWrap"><span class="knob"></span></button>
           </div>
           <div class="toggle-row">
             <div>
@@ -223,11 +259,11 @@
         </div>
 
         <div class="formula">
-          (FOB + Freight + Squeeze‑In) × Shrink + Press + Tarp + Wrap +
+          (FOB + Freight + Squeeze‑In) × Shrink + Press + Tarp + Wrap<span class="tag">[Korea; Japan / ME optional]</span> +
           Fumigation<span class="tag">[Japan]</span> + Drayage + Ocean Freight + Documentation, converted
           ST→MT, + Commission = <b>Total Cost CNF</b>
         </div>
-        <div class="note">Squeeze‑in, shrink, press, tarp, wrap, fumigation, drayage, documentation, ocean freight, container weight, and commission are set on the Inputs tab. Wrap now applies to whichever market(s) you're pricing when turned on — use the switches above to add or drop it, or fumigation for Japan, as needed.</div>
+        <div class="note">Squeeze‑in, shrink, press, tarp, wrap, fumigation, drayage, documentation, ocean freight, container weight, and commission are set on the Inputs tab. Wrap is always included for Korea; use the switches above to add it to Japan or Middle East when a buyer asks for it, or to drop fumigation for Japan.</div>
       </div>
     </div>
 
@@ -292,7 +328,7 @@
         </div>
         <div class="row"><div><div class="field-label">Press Charge</div><div class="field-hint">$/ST</div></div><input class="num" id="press" inputmode="decimal" /></div>
         <div class="row"><div><div class="field-label">Tarp Cost</div><div class="field-hint">$/ST · all markets</div></div><input class="num" id="tarpAmt" inputmode="decimal" /></div>
-        <div class="row"><div><div class="field-label">Wrap Cost</div><div class="field-hint">$/MT · all markets, when on</div></div><input class="num" id="wrapAmt" inputmode="decimal" /></div>
+        <div class="row"><div><div class="field-label">Wrap Cost</div><div class="field-hint">$/MT · Korea always, Japan / ME when switched on</div></div><input class="num" id="wrapAmt" inputmode="decimal" /></div>
         <div class="row"><div><div class="field-label">Drayage</div><div class="field-hint">$/FCL</div></div><input class="num" id="drayage" inputmode="decimal" /></div>
         <div class="row"><div><div class="field-label">Documentation</div><div class="field-hint">$/FCL · all markets</div></div><input class="num" id="documentation" inputmode="decimal" /></div>
         <div class="row"><div><div class="field-label">Loading Charge</div><div class="field-hint">$/FCL · Single Bale only</div></div><input class="num" id="loadingCharge" inputmode="decimal" /></div>
@@ -324,6 +360,23 @@
           <input type="text" id="mePort-otherName" value="Other" style="font-size:13px; font-weight:500; color:var(--stone-700); border:1px solid var(--stone-300); border-radius:6px; padding:6px 8px; width:110px;" />
           <input class="num" id="mePort-otherFreight" inputmode="decimal" />
         </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Backup</h2>
+        <p>Everything here is stored only in this browser. Save a backup file (or copy the text) to move your data to another phone/computer or to restore it later.</p>
+      </div>
+      <div class="card-body">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="backupDownload" type="button" class="pw-btn-sm">Download backup</button>
+          <button id="backupCopy" type="button" class="pw-btn-sm">Copy backup text</button>
+          <label class="pw-btn-sm" style="display:inline-flex; align-items:center; cursor:pointer;">Choose backup file<input id="backupFile" type="file" accept=".json,application/json,text/plain" style="display:none;"></label>
+        </div>
+        <textarea id="backupText" placeholder="Paste backup text here, or choose a file, then tap Restore" style="width:100%; box-sizing:border-box; height:70px; margin-top:10px; font-size:11px; border:1px solid var(--stone-300); border-radius:6px; padding:6px;"></textarea>
+        <button id="backupRestore" type="button" class="pw-btn-sm" style="margin-top:8px; width:100%;">Restore from backup</button>
+        <p id="backupMsg" class="footer-note" style="margin:6px 0 0;"></p>
       </div>
     </div>
 
@@ -412,10 +465,11 @@
         </div>
         <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap; padding:6px 0;">
           <button id="purchaseAddWorksheet" type="button" class="pw-btn-sm">+ New Worksheet</button>
+          <button id="purchaseDupWorksheet" type="button" class="pw-btn-sm">Duplicate</button>
           <button id="purchaseDeleteWorksheet" type="button" class="pw-btn-sm pw-btn-danger">Delete Worksheet</button>
-          <button id="purchaseLockToggle" type="button" class="pw-btn-sm">🔓 Unlocked</button>
+          <button id="purchaseLockToggle" type="button" class="pw-btn-sm">🔒 Lock</button>
         </div>
-        <p id="purchaseLockNote" class="footer-note" style="display:none;">Locked — this worksheet's costs are frozen to the rates that were live when you locked it. Unlock to follow live Calculate/Inputs rates again.</p>
+        <p id="purchaseLockNote" class="footer-note" style="display:none;">Locked — this worksheet's costs are frozen to the rates that were live when you locked it. Tap Unlock to follow live Calculate/Inputs rates again.</p>
       </div>
       <div class="card-body no-print" id="purchaseWorksheetFormWrap" style="display:none; border-top:1px solid var(--stone-200);"></div>
     </div>
@@ -433,7 +487,7 @@
           <p>Add each field once with its cutting, grade, bale size and count. After that, the only thing you'll usually touch is Market — pick where a field is headed and cost, profit, and totals update live.</p>
         </div>
         <div class="card-body" style="overflow-x:auto;">
-          <table class="price-table pw-table" id="purchaseStackTable"></table>
+          <table class="price-table pw-table pw-fit" id="purchaseStackTable"></table>
           <button id="purchaseAddStack" type="button" class="pw-btn-sm no-print" style="margin-top:8px;">+ Add Field</button>
         </div>
         <div class="card-body no-print" id="purchaseFieldFormWrap" style="display:none; border-top:1px solid var(--stone-200);"></div>
@@ -445,20 +499,26 @@
           <p>Buy = farm-gate $/ST. Sell follows the Price List tab (green) until you type your own — clear it to re-link.</p>
         </div>
         <div class="card-body" style="overflow-x:auto;">
-          <table class="price-table pw-table" id="purchaseGradeTable"></table>
+          <table class="price-table pw-table pw-fit" id="purchaseGradeTable"></table>
         </div>
       </div>
 
       <div class="card">
         <div class="card-head"><h2>Grade Summary</h2></div>
         <div class="card-body" style="overflow-x:auto;">
-          <table class="price-table" id="purchaseGradeSummaryTable"></table>
+          <table class="price-table pw-table pw-fit" id="purchaseGradeSummaryTable"></table>
         </div>
       </div>
 
       <div class="card">
         <div class="card-head"><h2>Whole-Worksheet Totals</h2></div>
         <div class="card-body" id="purchaseFarmTotals"></div>
+      </div>
+
+      <div class="card" id="farmerCard">
+        <div class="card-head"><h2>Farmer Summary</h2><p id="farmerSubtitle">What we're paying the farmer — no sell prices or margins.</p></div>
+        <div class="card-body"><table class="price-table pw-table pw-fit" id="farmerSummaryTable"></table></div>
+        <div class="card-body no-print" style="padding-top:0;"><button id="farmerPrint" type="button" class="pw-btn-sm" style="width:100%;">Print / PDF Farmer Summary</button></div>
       </div>
 
       <div class="no-print" style="padding:4px 0 20px;">
@@ -543,7 +603,7 @@ const APP = {
     shrinkPct: 3,
     press: 60,
     wrapAmt: 15,
-    wrapEnabled: true,
+    wrapOther: false,
     tarpAmt: 12,
     tarpEnabled: true,
     fumigationAmt: 250,
@@ -672,6 +732,15 @@ function containerWeightLbs(d, marketId) {
   return d.containerWeight[marketId];
 }
 
+// Wrap: Korea always quotes it. Japan and Middle East only when the matching switch is on
+// (Calculate tab). Never applies to Single Bale.
+function wrapApplies(d, marketId, singleBale) {
+  if (singleBale) return false;
+  if (marketId === "korea") return true;
+  if (marketId === "japan" || marketId === "middleEast") return !!d.wrapOther;
+  return false;
+}
+
 function calc(d) {
   const singleBale = d.packing === "singleBale";
   const out = {};
@@ -684,7 +753,7 @@ function calc(d) {
     if (!singleBale) st += d.press;
     if (singleBale) st += d.loadingCharge / cw;
     if (d.tarpEnabled) st += d.tarpAmt;
-    if (d.wrapEnabled && !singleBale) st += d.wrapAmt / ST_TO_MT;
+    if (wrapApplies(d, id, singleBale)) st += d.wrapAmt / ST_TO_MT;
     if (id === "japan" && d.fumigationEnabled) st += d.fumigationAmt / cw;
     st += d.drayage / cw;
     st += d.oceanFreight[id] / cw;
@@ -705,7 +774,7 @@ function impliedFob(d, id, targetCnf) {
   if (!singleBale) y -= d.press;
   if (singleBale) y -= d.loadingCharge / cw;
   if (d.tarpEnabled) y -= d.tarpAmt;
-  if (d.wrapEnabled && !singleBale) y -= d.wrapAmt / ST_TO_MT;
+  if (wrapApplies(d, id, singleBale)) y -= d.wrapAmt / ST_TO_MT;
   if (id === "japan" && d.fumigationEnabled) y -= d.fumigationAmt / cw;
   const x = y / (1 + d.shrinkPct / 100);
   return x - d.freight - d.squeezeIn / cw;
@@ -721,7 +790,7 @@ function meCostAtFreight(d, freight) {
   if (!singleBale) st += d.press;
   if (singleBale) st += d.loadingCharge / cw;
   if (d.tarpEnabled) st += d.tarpAmt;
-  if (d.wrapEnabled && !singleBale) st += d.wrapAmt / ST_TO_MT;
+  if (wrapApplies(d, "middleEast", singleBale)) st += d.wrapAmt / ST_TO_MT;
   st += d.drayage / cw;
   st += freight / cw;
   st += d.documentation / cw;
@@ -742,7 +811,7 @@ function calcCY(d) {
     if (!singleBale) st += d.press;
     if (singleBale) st += d.loadingCharge / cw;
     if (d.tarpEnabled) st += d.tarpAmt;
-    if (d.wrapEnabled && !singleBale) st += d.wrapAmt / ST_TO_MT;
+    if (wrapApplies(d, id, singleBale)) st += d.wrapAmt / ST_TO_MT;
     if (id === "japan" && d.fumigationEnabled) st += d.fumigationAmt / cw;
     st += d.drayage / cw;
     out[id] = st * ST_TO_MT;
@@ -991,7 +1060,7 @@ function pwCostPerMT(d, marketId, packing, buy, inboundFreight) {
   if (!singleBale) st += d.press;
   if (singleBale) st += d.loadingCharge / cw;
   if (d.tarpEnabled) st += d.tarpAmt;
-  if (d.wrapEnabled && !singleBale) st += d.wrapAmt / ST_TO_MT;
+  if (wrapApplies(d, marketId, singleBale)) st += d.wrapAmt / ST_TO_MT;
   if (marketId === "japan" && d.fumigationEnabled) st += d.fumigationAmt / cw;
   st += d.drayage / cw;
   st += d.oceanFreight[marketId] / cw;
@@ -1016,6 +1085,7 @@ function pwComputeStack(stack, ws) {
   let costPerMT = null,
     profitPerMT = null,
     totalProfit = null,
+    soldValue = null,
     sell = null;
   if (stack.market) {
     const d = pwActiveD(ws);
@@ -1023,8 +1093,9 @@ function pwComputeStack(stack, ws) {
     sell = gp ? pwEffectiveSell(ws, gp, stack.market, stack.gradeKey, stack.baleSize) : 0;
     profitPerMT = sell - costPerMT;
     totalProfit = profitPerMT * metricTons;
+    soldValue = sell * metricTons; // what this field brings in at the sell price (CNF)
   }
-  return { tonsST, metricTons, buyValue, costPerMT, profitPerMT, totalProfit, sell };
+  return { tonsST, metricTons, buyValue, costPerMT, profitPerMT, totalProfit, soldValue, sell };
 }
 
 // Middle East doesn't ship single-bale Timothy — no matter what grade is assigned, a
@@ -1053,10 +1124,12 @@ function pwStackRowComputed(stack, ws) {
   // this field's actual packing and market.
   const c = pwComputeStack(stack, ws);
   return {
-    tons: fmt(c.tonsST, 2),
-    cost: c.costPerMT === null ? "—" : "$" + fmt(c.costPerMT),
-    profitPerMT: c.profitPerMT === null ? "—" : "$" + fmt(c.profitPerMT),
+    tons: fmt(c.tonsST, 1),
+    cost: c.costPerMT === null ? "—" : "$" + fmt(c.costPerMT, 0),
+    profitPerMT: c.profitPerMT === null ? "—" : "$" + fmt(c.profitPerMT, 0),
     totalProfit: c.totalProfit === null ? "—" : "$" + fmt(c.totalProfit, 0),
+    profitClass: c.profitPerMT === null ? "" : c.profitPerMT >= 0 ? "margin-pos" : "margin-neg",
+    totalClass: c.totalProfit === null ? "" : c.totalProfit >= 0 ? "margin-pos" : "margin-neg",
   };
 }
 
@@ -1070,15 +1143,22 @@ const MARKET_ABBREV = { japan: "JP", korea: "KR", middleEast: "ME" };
 function renderPurchaseStackTable(ws) {
   const table = document.getElementById("purchaseStackTable");
   const locked = ws.locked;
+  // Column widths are percentages (table-layout:fixed) so the table always fits the screen —
+  // no sideways scrolling. Alfalfa grade names are whole words, so give Grade more room there.
+  const gradeW = ws.commodity === "alfalfa" ? 16 : 11;
+  const fieldW = 32 - gradeW;
   let html = `<thead><tr>
-    <th style="text-align:left;">Field</th><th>Grade</th><th>Bales</th><th>Tons</th>
-    <th>Market</th><th>Cost/MT</th><th>Profit/MT</th><th>Total Profit</th><th></th>
+    <th style="text-align:left; width:${fieldW}%;">Field</th><th style="width:${gradeW}%;">Grade</th><th style="width:9%;">Mkt</th>
+    <th style="width:13%;">Bales<br/>/ST</th><th style="width:13%;">Cost<br/>/MT</th><th style="width:14%;">Profit<br/>/MT</th><th style="width:19%;">Total<br/>Profit</th>
   </tr></thead><tbody>`;
   ws.stacks.forEach((s) => {
     const c = pwStackRowComputed(s, ws);
     const baleLabel = (BALE_SIZES.find((b) => b.id === s.baleSize) || {}).label || s.baleSize;
     const subNote = `${pwOrdinal(s.cutting)} · ${baleLabel}`;
-    const fieldLabel = s.field ? escapeHtml(s.field) : '<span style="color:var(--stone-400);">Untitled field</span>';
+    const fieldName = s.field ? escapeHtml(s.field) : '<span style="color:var(--stone-400);">Untitled field</span>';
+    const fieldLabel = locked
+      ? fieldName
+      : `<button type="button" class="pw-edit-stack pw-name-btn" data-id="${s.id}" title="Tap to edit this field">${fieldName}<span class="pw-pencil"> ✎</span></button>`;
     const gradeList = pwGradeListFor(ws.commodity, s.cutting);
     html += `<tr data-stack-id="${s.id}">
       <td class="grade-name">${fieldLabel}<br /><span class="variant-note">${subNote}</span></td>
@@ -1090,8 +1170,6 @@ function renderPurchaseStackTable(ws) {
         ${gradeList.map((g) => `<option value="${g.key}" title="${escapeHtml(g.label)}" ${g.key === s.gradeKey ? "selected" : ""}>${g.key}</option>`).join("")}
       </select>`
       }</td>
-      <td class="mono">${fmt(s.bales || 0, 0)}</td>
-      <td class="mono pw-cell-tons" data-id="${s.id}">${c.tons}</td>
       <td>${
         locked
           ? `<span class="mono pw-locked-text">${s.market ? MARKET_ABBREV[s.market] : "—"}</span>`
@@ -1102,17 +1180,13 @@ function renderPurchaseStackTable(ws) {
         <option value="middleEast" title="Middle East" ${s.market === "middleEast" ? "selected" : ""}>ME</option>
       </select>`
       }</td>
+      <td class="mono">${fmt(s.bales || 0, 0)}<span class="pw-sub pw-cell-tons" data-id="${s.id}">${c.tons}</span></td>
       <td class="mono pw-cell-cost" data-id="${s.id}">${c.cost}</td>
-      <td class="mono pw-cell-profitmt" data-id="${s.id}">${c.profitPerMT}</td>
-      <td class="mono pw-cell-totalprofit" data-id="${s.id}">${c.totalProfit}</td>
-      <td class="no-print" style="white-space:nowrap;">${
-        locked
-          ? ""
-          : `<button type="button" class="pw-edit-stack" data-id="${s.id}" style="border:none;background:none;color:var(--stone-500);font-size:14px;padding:2px 4px;">✎</button><button type="button" class="pw-del-stack" data-id="${s.id}" style="border:none;background:none;color:var(--red-600);font-size:16px;padding:2px 4px;">✕</button>`
-      }</td>
+      <td class="mono pw-cell-profitmt ${c.profitClass}" data-id="${s.id}">${c.profitPerMT}</td>
+      <td class="mono pw-cell-totalprofit ${c.totalClass}" data-id="${s.id}">${c.totalProfit}</td>
     </tr>`;
   });
-  if (ws.stacks.length === 0) html += `<tr><td colspan="9" style="text-align:center; color:var(--stone-400); padding:10px;">No fields yet — tap "+ Add Field" below.</td></tr>`;
+  if (ws.stacks.length === 0) html += `<tr><td colspan="7" style="text-align:center; color:var(--stone-400); padding:10px;">No fields yet — tap "+ Add Field" below.</td></tr>`;
   html += `</tbody>`;
   table.innerHTML = html;
 
@@ -1126,8 +1200,14 @@ function renderPurchaseStackTable(ws) {
     const tpEl = table.querySelector(`.pw-cell-totalprofit[data-id="${id}"]`);
     if (tonsEl) tonsEl.textContent = c.tons;
     if (costEl) costEl.textContent = c.cost;
-    if (pmtEl) pmtEl.textContent = c.profitPerMT;
-    if (tpEl) tpEl.textContent = c.totalProfit;
+    if (pmtEl) {
+      pmtEl.textContent = c.profitPerMT;
+      pmtEl.className = "mono pw-cell-profitmt " + c.profitClass;
+    }
+    if (tpEl) {
+      tpEl.textContent = c.totalProfit;
+      tpEl.className = "mono pw-cell-totalprofit " + c.totalClass;
+    }
     renderPurchaseGradeSummary(ws);
     renderPurchaseFarmTotals(ws);
     saveState();
@@ -1164,18 +1244,6 @@ function renderPurchaseStackTable(ws) {
     el.addEventListener("click", () => {
       pwFieldForm = { open: true, editId: el.dataset.id };
       renderPurchaseFieldForm(ws);
-    })
-  );
-  table.querySelectorAll(".pw-del-stack").forEach((el) =>
-    el.addEventListener("click", () => {
-      ws.stacks = ws.stacks.filter((x) => x.id !== el.dataset.id);
-      if (pwFieldForm.editId === el.dataset.id) pwFieldForm = { open: false, editId: null };
-      renderPurchaseStackTable(ws);
-      renderPurchaseFieldForm(ws);
-      renderPurchaseGradeTable(ws);
-      renderPurchaseGradeSummary(ws);
-      renderPurchaseFarmTotals(ws);
-      saveState();
     })
   );
 }
@@ -1223,6 +1291,7 @@ function renderPurchaseFieldForm(ws) {
       <button type="button" id="pwFieldSave" class="pw-btn-sm" style="background:var(--emerald-700); color:#fff; border-color:var(--emerald-700); flex:1;">${editing ? "Update Field" : "Add Field"}</button>
       <button type="button" id="pwFieldCancel" class="pw-btn-sm" style="flex:1;">Cancel</button>
     </div>
+    ${editing ? `<button type="button" id="pwFieldDelete" class="pw-btn-sm" style="width:100%; margin-top:8px; color:var(--red-600); border-color:var(--red-600);">Delete Field</button>` : ""}
   `;
 
   const nameInput = document.getElementById("pwFieldName");
@@ -1273,6 +1342,21 @@ function renderPurchaseFieldForm(ws) {
     saveState();
   });
 
+  const delBtn = document.getElementById("pwFieldDelete");
+  if (delBtn) {
+    delBtn.addEventListener("click", () => {
+      if (!confirm("Delete this field?")) return;
+      ws.stacks = ws.stacks.filter((x) => x.id !== pwFieldForm.editId);
+      pwFieldForm = { open: false, editId: null };
+      renderPurchaseStackTable(ws);
+      renderPurchaseFieldForm(ws);
+      renderPurchaseGradeTable(ws);
+      renderPurchaseGradeSummary(ws);
+      renderPurchaseFarmTotals(ws);
+      saveState();
+    });
+  }
+
   document.getElementById("pwFieldCancel").addEventListener("click", () => {
     pwFieldForm = { open: false, editId: null };
     renderPurchaseFieldForm(ws);
@@ -1296,9 +1380,9 @@ function renderPurchaseGradeTable(ws) {
   });
 
   let html = `<thead><tr>
-    <th style="text-align:left;">Grade</th><th>Buy $/ST</th>
-    ${MARKETS.map((m) => `<th>Sell ${m.label}</th>`).join("")}
-    <th></th>
+    <th style="text-align:left; width:14%;">Grade</th><th style="width:20%;">Buy<br/>$/ST</th>
+    ${MARKETS.map((m) => `<th style="width:20%;">Sell<br/>${MARKET_ABBREV[m.id]}</th>`).join("")}
+    <th style="width:6%;"></th>
   </tr></thead><tbody>`;
   keysToShow.forEach((key) => {
     if (!ws.gradePrices[key]) ws.gradePrices[key] = { buy: 0, sellJapan: 0, sellKorea: 0, sellMiddleEast: 0 };
@@ -1306,7 +1390,7 @@ function renderPurchaseGradeTable(ws) {
     const label = pwGradeLabelAny(ws.commodity, key);
     const inUse = usedKeys.includes(key);
     html += `<tr data-grade-key="${key}">
-      <td class="grade-name"><b>${key}</b><br /><span class="variant-note">${escapeHtml(label)}</span></td>
+      <td class="grade-name"><b title="${escapeHtml(label)}">${key}</b></td>
       <td>${
         locked
           ? `<span class="mono pw-locked-text">${gp.buy ? "$" + fmt(gp.buy) : "—"}</span>`
@@ -1446,23 +1530,45 @@ function renderPurchaseGradeSummary(ws) {
       return { key: g.key, bales, tonsST, totalProfit: anyMarket ? totalProfit : null, marginPerMT, containersTotal, packNote };
     });
 
-  let html = `<thead><tr><th style="text-align:left;">Grade</th><th>Bales</th><th>Tons (ST)</th><th>Margin/MT</th><th>Total Profit</th><th>FCL</th></tr></thead><tbody>`;
+  table.classList.add("pw-fit");
+  let html = `<thead><tr><th style="text-align:left; width:11%;">Grade</th><th style="width:13%;">Bales</th><th style="width:16%;">Tons<br/>(ST)</th><th style="width:15%;">Margin<br/>/MT</th><th style="width:23%;">Total<br/>Profit</th><th style="width:22%;">FCL</th></tr></thead><tbody>`;
   rows.forEach((r) => {
     const marginClass = r.marginPerMT === null ? "" : r.marginPerMT >= 0 ? "margin-pos" : "margin-neg";
     const profitClass = r.totalProfit === null ? "" : r.totalProfit >= 0 ? "margin-pos" : "margin-neg";
-    html += `<tr><td class="grade-name"><b>${r.key}</b></td><td class="mono">${fmt(r.bales, 0)}</td><td class="mono">${fmt(r.tonsST, 2)}</td><td class="mono ${marginClass}">${r.marginPerMT === null ? "—" : "$" + fmt(r.marginPerMT)}</td><td class="mono ${profitClass}">${r.totalProfit === null ? "—" : "$" + fmt(r.totalProfit, 0)}</td><td class="mono">${fmt(r.containersTotal, 1)}${r.packNote ? `<br/><span class="variant-note">${r.packNote}</span>` : ""}</td></tr>`;
+    html += `<tr><td class="grade-name"><b>${r.key}</b></td><td class="mono">${fmt(r.bales, 0)}</td><td class="mono">${fmt(r.tonsST, 1)}</td><td class="mono ${marginClass}">${r.marginPerMT === null ? "—" : "$" + fmt(r.marginPerMT, 0)}</td><td class="mono ${profitClass}">${r.totalProfit === null ? "—" : "$" + fmt(r.totalProfit, 0)}</td><td class="mono" style="white-space:nowrap;">${fmt(r.containersTotal, 1)}${r.packNote ? `<span class="variant-note" style="font-size:8.5px; margin-left:2px;">${r.packNote}</span>` : ""}</td></tr>`;
   });
   if (rows.length === 0) html += `<tr><td colspan="6" style="text-align:center; color:var(--stone-400); padding:10px;">No fields yet</td></tr>`;
   html += `</tbody>`;
   table.innerHTML = html;
 }
 
+function renderFarmerSummary(ws) {
+  const table = document.getElementById("farmerSummaryTable");
+  if (!table) return;
+  document.querySelector("#farmerCard h2").textContent = "Farmer Summary — " + ws.name;
+  document.getElementById("farmerSubtitle").textContent = `${ws.name} — what we're paying the farmer.`;
+  let tons = 0, bales = 0, total = 0;
+  let html = `<thead><tr><th style="text-align:left; width:26%;">Field</th><th style="width:12%;">Grade</th><th style="width:15%;">Bales</th><th style="width:16%;">Tons<br/>(ST)</th><th style="width:13%;">$/ST</th><th style="width:18%;">Total</th></tr></thead><tbody>`;
+  ws.stacks.forEach((s) => {
+    const c = pwComputeStack(s, ws);
+    const gp = s.gradeKey && ws.gradePrices[s.gradeKey];
+    const buy = gp ? gp.buy || 0 : 0;
+    tons += c.tonsST; bales += s.bales || 0; total += c.buyValue;
+    html += `<tr><td class="grade-name">${s.field ? escapeHtml(s.field) : "—"}</td><td class="mono">${s.gradeKey || "—"}</td><td class="mono">${fmt(s.bales || 0, 0)}</td><td class="mono">${fmt(c.tonsST, 1)}</td><td class="mono">${buy ? "$" + fmt(buy, 0) : "—"}</td><td class="mono">$${fmt(c.buyValue, 0)}</td></tr>`;
+  });
+  html += `<tr style="font-weight:700; border-top:2px solid var(--stone-300);"><td class="grade-name"><b>Total</b></td><td></td><td class="mono">${fmt(bales, 0)}</td><td class="mono">${fmt(tons, 1)}</td><td></td><td class="mono">$${fmt(total, 0)}</td></tr></tbody>`;
+  table.innerHTML = html;
+}
+
 function renderPurchaseFarmTotals(ws) {
+  renderFarmerSummary(ws);
   const box = document.getElementById("purchaseFarmTotals");
   let bales = 0,
     tonsST = 0,
     totalProfit = 0,
     totalContainers = 0,
+    totalToFarmer = 0,
+    totalSold = 0,
     anyMarket = false,
     allAssigned = ws.stacks.length > 0;
   const d = pwActiveD(ws);
@@ -1470,8 +1576,10 @@ function renderPurchaseFarmTotals(ws) {
     const c = pwComputeStack(s, ws);
     bales += s.bales || 0;
     tonsST += c.tonsST;
+    totalToFarmer += c.buyValue;
     if (c.totalProfit !== null) {
       totalProfit += c.totalProfit;
+      totalSold += c.soldValue;
       anyMarket = true;
     }
     if (!s.market) allAssigned = false;
@@ -1486,9 +1594,11 @@ function renderPurchaseFarmTotals(ws) {
     <div class="row"><div class="field-label">Total Bales</div><div class="mono">${fmt(bales, 0)}</div></div>
     <div class="row"><div class="field-label">Total Tons (MT)</div><div class="mono">${fmt(metricTons, 2)}</div></div>
     <div class="row"><div class="field-label">Total FCL</div><div class="mono">${fmt(totalContainers, 1)}</div></div>
+    <div class="row"><div class="field-label">Total to Farmer <span class="field-hint">Buy $/ST × tons, all fields</span></div><div class="mono">$${fmt(totalToFarmer, 0)}</div></div>
+    <div class="row"><div class="field-label">Total As Sold <span class="field-hint">Sell $/MT × MT, CNF</span></div><div class="mono">${anyMarket ? "$" + fmt(totalSold, 0) : "—"}</div></div>
     <div class="row"><div class="field-label">Total Profit</div><div class="mono ${totalProfit >= 0 ? "margin-pos" : "margin-neg"}">${anyMarket ? "$" + fmt(totalProfit, 0) : "—"}</div></div>
     <div class="row"><div class="field-label">Profit / MT (avg)</div><div class="mono ${profitPerTon !== null && profitPerTon >= 0 ? "margin-pos" : "margin-neg"}">${profitPerTon === null ? "—" : "$" + fmt(profitPerTon)}</div></div>
-    ${allAssigned ? "" : `<p class="footer-note" style="color:var(--stone-400); margin-top:6px;">Totals only include stacks with a market assigned — some stacks here still need one.</p>`}
+    ${allAssigned ? "" : `<p class="footer-note" style="color:var(--stone-400); margin-top:6px;">Total As Sold and profit only include fields with a market assigned — some fields here still need one.</p>`}
   `;
 }
 
@@ -1605,7 +1715,7 @@ function renderPurchaseTab() {
 
   const lockBtn = document.getElementById("purchaseLockToggle");
   const lockNote = document.getElementById("purchaseLockNote");
-  lockBtn.textContent = ws.locked ? "🔒 Locked" : "🔓 Unlocked";
+  lockBtn.textContent = ws.locked ? "🔓 Unlock" : "🔒 Lock";
   lockNote.style.display = ws.locked ? "block" : "none";
 
   const editMetaBtn = document.getElementById("purchaseEditWorksheetMeta");
@@ -1628,6 +1738,24 @@ function wirePurchaseTab() {
     pwFieldForm = { open: false, editId: null };
     pwWorksheetForm = { open: true, editId: null };
     renderPurchaseWorksheetForm(pwActiveWorksheet());
+  });
+
+  document.getElementById("purchaseDupWorksheet").addEventListener("click", () => {
+    const ws = pwActiveWorksheet();
+    if (!ws) return;
+    const copy = JSON.parse(JSON.stringify(ws));
+    copy.id = pwId();
+    copy.name = ws.name + " (copy)";
+    copy.nameAuto = false;
+    copy.locked = false;
+    copy.lockedD = null;
+    copy.stacks.forEach((st) => (st.id = pwId()));
+    APP.purchase.worksheets.push(copy);
+    APP.purchase.activeWorksheetId = copy.id;
+    pwFieldForm = { open: false, editId: null };
+    pwWorksheetForm = { open: false, editId: null };
+    renderPurchaseTab();
+    saveState();
   });
 
   document.getElementById("purchaseEditWorksheetMeta").addEventListener("click", () => {
@@ -1685,7 +1813,64 @@ function wirePurchaseTab() {
   });
 
   document.getElementById("purchaseExportPdf").addEventListener("click", () => {
+    // Keep the whole worksheet on ONE page: shrink in proportion to how many fields/grades
+    // there are (roughly 8 fields / 5 grades fit at full size on Letter).
+    const ws = pwActiveWorksheet();
+    const fields = ws ? ws.stacks.length : 0;
+    const grades = ws ? new Set(ws.stacks.map((x) => x.gradeKey).filter(Boolean)).size : 0;
+    const z = Math.min(1, (22 / (6 + fields + 1.6 * grades)) * 0.96);
+    if (z < 1) document.body.style.zoom = String(z);
+    const done = () => { document.body.style.zoom = ""; window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done);
     window.print();
+    setTimeout(done, 1500);
+  });
+  document.getElementById("farmerPrint").addEventListener("click", () => {
+    document.body.classList.add("print-farmer");
+    const done = () => { document.body.classList.remove("print-farmer"); window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done);
+    window.print();
+    setTimeout(done, 1500);
+  });
+}
+
+function wireBackup() {
+  const msg = (t) => (document.getElementById("backupMsg").textContent = t);
+  const make = () => JSON.stringify({ app: "CTI-Pricing", version: 1, savedAt: new Date().toISOString(), state: APP });
+  document.getElementById("backupDownload").addEventListener("click", () => {
+    try {
+      const blob = new Blob([make()], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "CTI-Pricing-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+      msg("Backup file created. If nothing downloaded on iPhone, use Copy backup text instead.");
+    } catch (e) { msg("Download failed — use Copy backup text instead."); }
+  });
+  document.getElementById("backupCopy").addEventListener("click", async () => {
+    const text = make();
+    const ta = document.getElementById("backupText");
+    ta.value = text;
+    try { await navigator.clipboard.writeText(text); msg("Backup copied. Paste it into Notes or an email to keep it."); }
+    catch (e) { ta.select(); msg("Select all in the box below and copy it."); }
+  });
+  document.getElementById("backupFile").addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { document.getElementById("backupText").value = String(r.result || ""); msg("File loaded — tap Restore from backup."); };
+    r.readAsText(f);
+  });
+  document.getElementById("backupRestore").addEventListener("click", () => {
+    let p;
+    try { p = JSON.parse(document.getElementById("backupText").value); } catch (e) { return msg("That doesn't look like a backup."); }
+    const st = p && p.state;
+    if (!st || !st.d || !st.purchase) return msg("That doesn't look like a CTI Pricing backup.");
+    if (!confirm("Replace everything in this browser with the backup?")) return;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(st)); } catch (e) { return msg("Couldn't save to this browser."); }
+    location.reload();
   });
 }
 
@@ -2319,8 +2504,8 @@ function wireTopLevel() {
     set: (v) => (APP.d.fumigationEnabled = v),
   });
   wireSwitch(document.getElementById("toggleWrap"), {
-    get: () => APP.d.wrapEnabled,
-    set: (v) => (APP.d.wrapEnabled = v),
+    get: () => APP.d.wrapOther,
+    set: (v) => (APP.d.wrapOther = v),
   });
   wireSwitch(document.getElementById("toggleTarp"), {
     get: () => APP.d.tarpEnabled,
@@ -2333,7 +2518,7 @@ function wireTopLevel() {
   const weightRow = document.getElementById("singleBaleWeightRow");
   const summaryRow = document.getElementById("singleBaleWeightSummaryRow");
   const summaryEl = document.getElementById("singleBaleWeightSummary");
-  const wrapRow = document.getElementById("wrapToggleRow");
+  const wrapRow = document.getElementById("wrapToggleRows");
   const wrapHint = document.getElementById("wrapToggleHint");
 
   wireInput(document.getElementById("singleBaleBales"), {
@@ -2356,7 +2541,7 @@ function wireTopLevel() {
     summaryRow.style.display = isSingle ? "flex" : "none";
     wrapRow.style.opacity = isSingle ? ".4" : "1";
     wrapRow.style.pointerEvents = isSingle ? "none" : "auto";
-    wrapHint.textContent = isSingle ? "Not used for Single Bale" : "$15/MT when on · all markets";
+    wrapHint.textContent = isSingle ? "Not used for Single Bale" : "Japan & Middle East · Korea always includes it";
 
     if (isSingle) {
       const totalLbs = (APP.d.singleBaleBales || 0) * (APP.d.singleBaleBaleWeight || 0);
@@ -2423,7 +2608,7 @@ function wireLock() {
   function apply() {
     document.body.classList.toggle("locked", locked);
     btn.classList.toggle("locked", locked);
-    btn.textContent = locked ? "🔒 Locked" : "🔓 Unlocked";
+    btn.textContent = locked ? "🔓 Unlock" : "🔒 Lock";
   }
   btn.addEventListener("click", () => {
     locked = !locked;
@@ -2490,6 +2675,7 @@ function init() {
   wireLock();
   wireFreightAdjustment();
   wirePurchaseTab();
+  wireBackup();
   renderHistoryLog();
   renderPurchaseTab();
   renderAll();
