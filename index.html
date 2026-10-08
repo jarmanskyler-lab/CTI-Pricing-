@@ -271,6 +271,7 @@
       <div class="card-head"><h2>Cost CNF, Sale Price &amp; Margin — by Market</h2></div>
       <div class="divide" id="costSalePriceBox"></div>
       <div class="colgroup-labels"><span>cost</span><span>sale price</span><span>margin</span></div>
+      <p class="footer-note" style="margin:4px 14px 10px; text-align:left;">Under cost: CY cost in $/MT, then $/ST (no commission, includes fuel). Under margin: CY = the CY price to charge at that market's margin.</p>
     </div>
 
     <div class="card">
@@ -298,6 +299,7 @@
       </div>
       <div class="divide" id="impliedFobBox"></div>
     </div>
+
 
     <div class="card">
       <div class="card-head">
@@ -331,6 +333,7 @@
         <div class="row"><div><div class="field-label">Wrap Cost</div><div class="field-hint">$/MT · Korea always, Japan / ME when switched on</div></div><input class="num" id="wrapAmt" inputmode="decimal" /></div>
         <div class="row"><div><div class="field-label">Drayage</div><div class="field-hint">$/FCL</div></div><input class="num" id="drayage" inputmode="decimal" /></div>
         <div class="row"><div><div class="field-label">Documentation</div><div class="field-hint">$/FCL · all markets</div></div><input class="num" id="documentation" inputmode="decimal" /></div>
+        <div class="row"><div><div class="field-label">Fuel Surcharge</div><div class="field-hint">$/MT flat · all markets</div></div><input class="num" id="fuelSurcharge" inputmode="decimal" /></div>
         <div class="row"><div><div class="field-label">Loading Charge</div><div class="field-hint">$/FCL · Single Bale only</div></div><input class="num" id="loadingCharge" inputmode="decimal" /></div>
         <div class="row" id="singleBaleCommodityRow"><div><div class="field-label">Bales per Container</div><div class="field-hint">Single Bale only</div></div><input class="num" id="singleBaleBales" inputmode="decimal" /></div>
         <div class="row" id="singleBaleWeightRow"><div><div class="field-label">Avg Bale Weight</div><div class="field-hint">lbs · Single Bale only, varies by commodity</div></div><input class="num" id="singleBaleBaleWeight" inputmode="decimal" /></div>
@@ -603,6 +606,7 @@ const APP = {
     shrinkPct: 3,
     press: 60,
     wrapAmt: 15,
+    fuelSurcharge: 0,
     wrapOther: false,
     tarpAmt: 12,
     tarpEnabled: true,
@@ -759,7 +763,7 @@ function calc(d) {
     st += d.oceanFreight[id] / cw;
     st += d.documentation / cw;
     let mt = st * ST_TO_MT;
-    mt += d.commission[id];
+    mt += d.commission[id] + (d.fuelSurcharge || 0);
     out[id] = { totalCostCNF: mt };
   });
   return out;
@@ -769,7 +773,7 @@ function impliedFob(d, id, targetCnf) {
   const singleBale = d.packing === "singleBale";
   const wLbs = containerWeightLbs(d, id);
   const cw = wLbs > 0 ? wLbs / LBS_PER_ST : 1;
-  const z = (targetCnf - d.commission[id]) / ST_TO_MT;
+  const z = (targetCnf - d.commission[id] - (d.fuelSurcharge || 0)) / ST_TO_MT;
   let y = z - d.drayage / cw - d.oceanFreight[id] / cw - d.documentation / cw;
   if (!singleBale) y -= d.press;
   if (singleBale) y -= d.loadingCharge / cw;
@@ -795,7 +799,7 @@ function meCostAtFreight(d, freight) {
   st += freight / cw;
   st += d.documentation / cw;
   let mt = st * ST_TO_MT;
-  mt += d.commission.middleEast;
+  mt += d.commission.middleEast + (d.fuelSurcharge || 0);
   return mt;
 }
 
@@ -814,7 +818,7 @@ function calcCY(d) {
     if (wrapApplies(d, id, singleBale)) st += d.wrapAmt / ST_TO_MT;
     if (id === "japan" && d.fumigationEnabled) st += d.fumigationAmt / cw;
     st += d.drayage / cw;
-    out[id] = st * ST_TO_MT;
+    out[id] = st * ST_TO_MT + (d.fuelSurcharge || 0);
   });
   return out;
 }
@@ -1066,7 +1070,7 @@ function pwCostPerMT(d, marketId, packing, buy, inboundFreight) {
   st += d.oceanFreight[marketId] / cw;
   st += d.documentation / cw;
   let mt = st * ST_TO_MT;
-  mt += d.commission[marketId];
+  mt += d.commission[marketId] + (d.fuelSurcharge || 0);
   return mt;
 }
 
@@ -1985,11 +1989,15 @@ function buildCostSalePriceBox() {
         <span style="display:flex; flex-direction:column; align-items:flex-end; line-height:1.25; width:74px;">
           <span class="mono cost-small" id="cost-${id}" style="white-space:nowrap; font-size:15px; font-weight:600; color:var(--stone-800);">$0.00</span>
           <span class="mono" id="cyUnderCost-${id}" style="font-size:9.5px; color:var(--stone-400); white-space:nowrap;"></span>
+          <span class="mono" id="cyUnderCostST-${id}" style="font-size:9px; color:var(--stone-400); white-space:nowrap;"></span>
         </span>
         <span style="display:flex; flex-direction:column; align-items:flex-end; line-height:1.25;">
           <input class="num" id="salePrice-${id}" inputmode="decimal" style="width:88px;" />
         </span>
-        <span class="mono" id="marginDisplay-${id}" style="width:86px; text-align:right; font-size:13.5px;">$0.00/MT</span>
+        <span style="display:flex; flex-direction:column; align-items:flex-end; line-height:1.25; width:86px;">
+          <span class="mono" id="marginDisplay-${id}" style="width:86px; text-align:right; font-size:13.5px;">$0.00/MT</span>
+          <span class="mono" id="cySell-${id}" style="font-size:9.5px; color:var(--stone-500); white-space:nowrap;"></span>
+        </span>
       </span>`;
     box.appendChild(row);
   });
@@ -2103,6 +2111,10 @@ function buildMarketSpecificBox() {
   wireInput(document.getElementById("fumigationAmt"), {
     get: () => APP.d.fumigationAmt,
     set: (v) => (APP.d.fumigationAmt = v),
+  });
+  wireInput(document.getElementById("fuelSurcharge"), {
+    get: () => APP.d.fuelSurcharge,
+    set: (v) => (APP.d.fuelSurcharge = v),
   });
   wireInput(document.getElementById("wrapAmt"), {
     get: () => APP.d.wrapAmt,
@@ -2441,6 +2453,10 @@ function renderAll() {
 
     const cyUnderEl = document.getElementById(`cyUnderCost-${id}`);
     if (cyUnderEl) cyUnderEl.textContent = "CY $" + fmt(cy[id]);
+    const cyStEl = document.getElementById(`cyUnderCostST-${id}`);
+    if (cyStEl) cyStEl.textContent = "$" + fmt(cy[id] / ST_TO_MT) + " ST";
+    const cySellEl = document.getElementById(`cySell-${id}`);
+    if (cySellEl) cySellEl.textContent = "CY $" + fmt(cy[id] + (APP.salePrices[id] - cost));
 
     const linkedCostEl = document.getElementById(`linkedCost-${id}`);
     if (linkedCostEl) linkedCostEl.textContent = "cost $" + fmt(cost);
