@@ -276,6 +276,18 @@
 
     <div class="card">
       <div class="card-head">
+        <h2>CY Price → Cost CNF, Sale Price &amp; Margin</h2>
+      </div>
+      <div class="row" style="padding:9px 16px; border-bottom:1px solid var(--stone-100);">
+        <span class="field-label">Supplier CY price <span style="font-size:11px; font-weight:400; color:var(--stone-400);">$/ST</span><span id="cyMarginCyNote" class="mono" style="display:block; font-size:10px; font-weight:400; color:var(--stone-400); min-height:12px;"></span></span>
+        <input class="num" id="cyMarginCy" inputmode="decimal" style="width:100px;" />
+      </div>
+      <div class="divide" id="cyMarginBox"></div>
+      <div class="colgroup-labels"><span>cost CNF</span><span>sale price</span><span>margin</span></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
         <h2>Set a Price in One Market → Equivalent Elsewhere</h2>
         <p>Enter a price in any market — the other two update to match its margin.</p>
       </div>
@@ -304,7 +316,7 @@
     <div class="card">
       <div class="card-head">
         <h2>Middle East Ports — vs Jebel Ali</h2>
-        <p>Same Middle East cost stack, ocean freight swapped per port. Jebel Ali is the base.</p>
+        <p>Same Middle East cost stack, ocean freight swapped per port (rate shown under each port). Jebel Ali is the base.</p>
       </div>
       <div class="divide" id="mePortsTable"></div>
     </div>
@@ -633,6 +645,7 @@ const APP = {
   salePrices: { japan: 400, korea: 400, middleEast: 650 },
   prices: { japan: 380, korea: 375, middleEast: 411 },
   targetCnf: 400,
+  cyMargin: { cy: 0, sale: { japan: 0, korea: 0, middleEast: 0 } },
   priceList: {
     timothy: Object.fromEntries(TIMOTHY_ROWS.map((row) => [row.grade, makeGradeEntry(row)])),
     alfalfa: Object.fromEntries(ALFALFA_ROWS.map((row) => [row.grade, makeGradeEntry(row)])),
@@ -674,6 +687,7 @@ function loadState() {
     if (p.salePrices) Object.assign(APP.salePrices, p.salePrices);
     if (p.prices) Object.assign(APP.prices, p.prices);
     if (typeof p.targetCnf === "number") APP.targetCnf = p.targetCnf;
+    if (p.cyMargin) { ["cy"].forEach((k) => { if (typeof p.cyMargin[k] === "number") APP.cyMargin[k] = p.cyMargin[k]; }); if (p.cyMargin.sale) Object.assign(APP.cyMargin.sale, p.cyMargin.sale); }
     if (p.priceList) {
       ["timothy", "alfalfa", "grassStraw", "otherCommodities"].forEach((cat) => {
         if (p.priceList[cat]) {
@@ -782,6 +796,14 @@ function impliedFob(d, id, targetCnf) {
   if (id === "japan" && d.fumigationEnabled) y -= d.fumigationAmt / cw;
   const x = y / (1 + d.shrinkPct / 100);
   return x - d.freight - d.squeezeIn / cw;
+}
+
+// Cost CNF ($/MT) when you BUY at a complete CY price ($/ST): CY already holds press, tarp,
+// wrap, fumigation and fuel, so only ocean freight, documentation and commission go on top.
+function cnfCostFromCy(d, id, cyPerST) {
+  const wLbs = containerWeightLbs(d, id);
+  const cw = wLbs > 0 ? wLbs / LBS_PER_ST : 1;
+  return cyPerST * ST_TO_MT + ((d.oceanFreight[id] + d.documentation) / cw) * ST_TO_MT + d.commission[id];
 }
 
 function meCostAtFreight(d, freight) {
@@ -1977,6 +1999,49 @@ function wireTextField(el, opts) {
 }
 
 /* ---------- build market-repeated sections ---------- */
+function buildCyMarginBox() {
+  const box = document.getElementById("cyMarginBox");
+  box.innerHTML = "";
+  MARKETS.forEach(({ id, label, emoji }) => {
+    const row = document.createElement("div");
+    row.className = "market-row";
+    row.innerHTML = `
+      <span class="market-name"><span class="market-emoji">${emoji}</span>${label}</span>
+      <span style="display:flex; align-items:center; gap:10px;">
+        <span style="display:flex; flex-direction:column; align-items:flex-end; line-height:1.25; width:74px;">
+          <span class="mono cost-small" id="cyMarginCost-${id}" style="white-space:nowrap; font-size:15px; font-weight:600; color:var(--stone-800);">—</span>
+        </span>
+        <span style="display:flex; flex-direction:column; align-items:flex-end; line-height:1.25;">
+          <input class="num" id="cyMarginSale-${id}" inputmode="decimal" style="width:88px;" />
+        </span>
+        <span class="mono" id="cyMarginOut-${id}" style="width:86px; text-align:right; font-size:13.5px;">—</span>
+      </span>`;
+    box.appendChild(row);
+    wireInput(document.getElementById(`cyMarginSale-${id}`), { currency: true, get: () => APP.cyMargin.sale[id], set: (v) => (APP.cyMargin.sale[id] = v) });
+  });
+  wireInput(document.getElementById("cyMarginCy"), { currency: true, get: () => APP.cyMargin.cy, set: (v) => (APP.cyMargin.cy = v) });
+}
+
+function renderCyMargin() {
+  const c = APP.cyMargin;
+  const note = document.getElementById("cyMarginCyNote");
+  if (note) note.textContent = c.cy ? `= $${fmt(c.cy * ST_TO_MT)}/MT` : "";
+  MARKETS.forEach(({ id }) => {
+    const costEl = document.getElementById(`cyMarginCost-${id}`);
+    if (!costEl) return;
+    const outEl = document.getElementById(`cyMarginOut-${id}`);
+    if (!c.cy) { costEl.textContent = "—"; outEl.textContent = "—"; outEl.className = "mono"; return; }
+    const cost = cnfCostFromCy(APP.d, id, c.cy);
+    costEl.textContent = "$" + fmt(cost);
+    if (c.sale[id]) {
+      const m = c.sale[id] - cost;
+      outEl.textContent = "$" + fmt(m) + "/MT";
+      outEl.className = "mono " + (m >= 0 ? "margin-pos" : "margin-neg");
+    } else { outEl.textContent = "—"; outEl.className = "mono"; }
+  });
+  ["cyMarginCy", ...MARKETS.map((m) => `cyMarginSale-${m.id}`)].forEach((i) => { const el = document.getElementById(i); if (el && el._refresh) el._refresh(); });
+}
+
 function buildCostSalePriceBox() {
   const box = document.getElementById("costSalePriceBox");
   box.innerHTML = "";
@@ -2381,10 +2446,13 @@ function buildMePortsTable() {
     const row = document.createElement("div");
     row.className = "market-row";
     row.innerHTML = `
-      <span class="market-name"><span ${labelId ? `id="${labelId}"` : ""}>${label || ""}</span>${base ? '<span class="tag-pill">base</span>' : ""}</span>
+      <span class="market-name" style="display:flex; flex-direction:column; align-items:flex-start; line-height:1.25;">
+        <span><span ${labelId ? `id="${labelId}"` : ""}>${label || ""}</span>${base ? '<span class="tag-pill">base</span>' : ""}</span>
+        <span class="mono" id="mePortFreight-${key}" style="font-size:10px; font-weight:400; color:var(--stone-400); white-space:nowrap;"></span>
+      </span>
       <span style="display:flex; align-items:center; gap:12px;">
         <span class="mono cost-total" id="mePortCost-${key}">$0.00</span>
-        <span class="mono" id="mePortDiff-${key}" style="width:50px; text-align:right; font-size:11.5px; color:var(--stone-500);">—</span>
+        <span class="mono" id="mePortDiff-${key}" style="width:50px; text-align:right; font-size:11px; white-space:nowrap; margin-right:-4px; color:var(--stone-500);">—</span>
         <span class="mono cost-total" id="mePortPrice-${key}" style="width:80px; text-align:right;">$0.00</span>
       </span>`;
     box.appendChild(row);
@@ -2401,12 +2469,12 @@ function renderMePortsTable() {
   const jebelCost = meCostAtFreight(APP.d, jebelFreight);
 
   const ports = [
-    { key: "jebel", cost: jebelCost },
-    { key: "jeddah", cost: meCostAtFreight(APP.d, APP.d.mePorts.jeddah) },
-    { key: "hamad", cost: meCostAtFreight(APP.d, APP.d.mePorts.hamad) },
-    { key: "kuwait", cost: meCostAtFreight(APP.d, APP.d.mePorts.kuwait) },
-    { key: "bahrain", cost: meCostAtFreight(APP.d, APP.d.mePorts.bahrain) },
-    { key: "other", cost: meCostAtFreight(APP.d, APP.d.mePorts.otherFreight) },
+    { key: "jebel", freight: jebelFreight, cost: jebelCost },
+    { key: "jeddah", freight: APP.d.mePorts.jeddah, cost: meCostAtFreight(APP.d, APP.d.mePorts.jeddah) },
+    { key: "hamad", freight: APP.d.mePorts.hamad, cost: meCostAtFreight(APP.d, APP.d.mePorts.hamad) },
+    { key: "kuwait", freight: APP.d.mePorts.kuwait, cost: meCostAtFreight(APP.d, APP.d.mePorts.kuwait) },
+    { key: "bahrain", freight: APP.d.mePorts.bahrain, cost: meCostAtFreight(APP.d, APP.d.mePorts.bahrain) },
+    { key: "other", freight: APP.d.mePorts.otherFreight, cost: meCostAtFreight(APP.d, APP.d.mePorts.otherFreight) },
   ];
 
   const otherLabelEl = document.getElementById("mePortRowLabel-other");
@@ -2414,7 +2482,9 @@ function renderMePortsTable() {
 
   const margin = APP.salePrices.middleEast - jebelCost;
 
-  ports.forEach(({ key, cost }) => {
+  ports.forEach(({ key, freight, cost }) => {
+    const freightEl = document.getElementById(`mePortFreight-${key}`);
+    if (freightEl) freightEl.textContent = "$" + fmt(freight, 0) + "/FCL";
     const costEl = document.getElementById(`mePortCost-${key}`);
     if (costEl) costEl.textContent = "$" + fmt(cost);
 
@@ -2481,6 +2551,7 @@ function renderAll() {
   const marginInputEl = document.getElementById("currentMarginInput");
   if (marginInputEl && marginInputEl._refresh) marginInputEl._refresh();
 
+  renderCyMargin();
   renderMePortsTable();
   pwRefreshLiveSellDependents();
 
@@ -2677,6 +2748,7 @@ function init() {
   applyChangeLogSeed();
   loadState();
   buildCostSalePriceBox();
+  buildCyMarginBox();
   buildImpliedFobBox();
   buildLinkedPriceBox();
   buildMarketSpecificBox();
