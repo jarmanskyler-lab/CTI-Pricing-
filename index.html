@@ -284,6 +284,7 @@
       </div>
       <div class="divide" id="cyMarginBox"></div>
       <div class="colgroup-labels"><span>cost CNF</span><span>sale price</span><span>margin</span></div>
+      <p class="footer-note" id="cyMarginPortNote" style="margin:4px 14px 10px; text-align:left;"></p>
     </div>
 
     <div class="card">
@@ -316,7 +317,7 @@
     <div class="card">
       <div class="card-head">
         <h2>Middle East Ports — vs Jebel Ali</h2>
-        <p>Same Middle East cost stack, ocean freight swapped per port (rate shown under each port). Jebel Ali is the base.</p>
+        <p>Same Middle East cost stack, ocean freight swapped per port (rate under each port). The sale price column holds the Middle East margin shown above, so you can quote any port.</p>
       </div>
       <div class="divide" id="mePortsTable"></div>
     </div>
@@ -364,17 +365,21 @@
     <div class="card">
       <div class="card-head">
         <h2>Middle East Ports</h2>
-        <p>Ocean freight ($/FCL) by port. Everything else — drayage, documentation, container weight, commission — uses the Middle East values above; Jebel Ali is the base and uses the Middle East Ocean Freight field in the box above.</p>
+        <p>Ocean freight ($/FCL) by port. Everything else — drayage, documentation, container weight, commission — uses the Middle East values above; Jebel Ali is the base and uses the Middle East Ocean Freight field (with its carrier and date) in the box above. Leave Other 2 at 0 to hide it.</p>
       </div>
       <div class="card-body divide">
-        <div class="row"><div class="field-label">Jeddah</div><input class="num" id="mePort-jeddah" inputmode="decimal" /></div>
-        <div class="row"><div class="field-label">Hamad</div><input class="num" id="mePort-hamad" inputmode="decimal" /></div>
-        <div class="row"><div class="field-label">Kuwait</div><input class="num" id="mePort-kuwait" inputmode="decimal" /></div>
-        <div class="row"><div class="field-label">Bahrain</div><input class="num" id="mePort-bahrain" inputmode="decimal" /></div>
-        <div class="row">
+        <div><div class="row"><div class="field-label">Jeddah</div><input class="num" id="mePort-jeddah" inputmode="decimal" /></div><div data-rate-slot="jeddah"></div></div>
+        <div><div class="row"><div class="field-label">Hamad</div><input class="num" id="mePort-hamad" inputmode="decimal" /></div><div data-rate-slot="hamad"></div></div>
+        <div><div class="row"><div class="field-label">Kuwait</div><input class="num" id="mePort-kuwait" inputmode="decimal" /></div><div data-rate-slot="kuwait"></div></div>
+        <div><div class="row"><div class="field-label">Bahrain</div><input class="num" id="mePort-bahrain" inputmode="decimal" /></div><div data-rate-slot="bahrain"></div></div>
+        <div><div class="row">
           <input type="text" id="mePort-otherName" value="Other" style="font-size:13px; font-weight:500; color:var(--stone-700); border:1px solid var(--stone-300); border-radius:6px; padding:6px 8px; width:110px;" />
           <input class="num" id="mePort-otherFreight" inputmode="decimal" />
-        </div>
+        </div><div data-rate-slot="other"></div></div>
+        <div><div class="row">
+          <input type="text" id="mePort-otherName2" value="Other 2" style="font-size:13px; font-weight:500; color:var(--stone-700); border:1px solid var(--stone-300); border-radius:6px; padding:6px 8px; width:110px;" />
+          <input class="num" id="mePort-otherFreight2" inputmode="decimal" placeholder="$/FCL" />
+        </div><div data-rate-slot="other2"></div></div>
       </div>
     </div>
 
@@ -420,6 +425,19 @@
       </div>
     </div>
     <p class="footer-note">Reference prices only — not tied to the cost calculation on the Calculate tab.</p>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Freight Rate Tracker</h2>
+        <p>Ocean freight ($/FCL) by lane: current rate, carrier and how fresh it is. Green = within 2 weeks, amber = over 30 days old. Changes are logged from the day this was added.</p>
+      </div>
+      <div id="rateCurrent" class="divide"></div>
+      <div class="card-head" style="border-top:1px solid var(--stone-200); border-bottom:1px solid var(--stone-200); display:flex; align-items:center; justify-content:space-between;">
+        <h2>Rate History</h2>
+        <select id="rateFilter" class="pct" style="width:130px;"></select>
+      </div>
+      <div id="rateHistory" class="divide"></div>
+    </div>
 
     <div class="card">
       <div class="card-head">
@@ -640,11 +658,14 @@ const APP = {
       bahrain: 11386,
       otherName: "Nhava Sheva",
       otherFreight: 3666,
+      otherName2: "Other 2",
+      otherFreight2: 0,
     },
   },
   salePrices: { japan: 400, korea: 400, middleEast: 650 },
   prices: { japan: 380, korea: 375, middleEast: 411 },
   targetCnf: 400,
+  mePortSel: "jebel",
   cyMargin: { cy: 0, sale: { japan: 0, korea: 0, middleEast: 0 } },
   priceList: {
     timothy: Object.fromEntries(TIMOTHY_ROWS.map((row) => [row.grade, makeGradeEntry(row)])),
@@ -660,6 +681,10 @@ const APP = {
   },
   freightLog: [],
   changeLog: [],
+  rateMeta: {},
+  rateLog: [],
+  carriers: [],
+  rateInit: false,
   purchase: { worksheets: [], activeWorksheetId: null },
 };
 
@@ -709,6 +734,10 @@ function loadState() {
     }
     if (Array.isArray(p.freightLog)) APP.freightLog = p.freightLog;
     if (Array.isArray(p.changeLog)) APP.changeLog = p.changeLog;
+    if (p.rateMeta && typeof p.rateMeta === "object") APP.rateMeta = p.rateMeta;
+    if (Array.isArray(p.rateLog)) APP.rateLog = p.rateLog;
+    if (Array.isArray(p.carriers)) APP.carriers = p.carriers;
+    if (p.rateInit) APP.rateInit = true;
     if (p.purchase && Array.isArray(p.purchase.worksheets)) {
       APP.purchase = p.purchase;
     }
@@ -728,12 +757,15 @@ function resetToDefaults() {
   APP.customRowLabels = fresh.customRowLabels;
   APP.freightLog = fresh.freightLog;
   APP.changeLog = fresh.changeLog;
+  APP.rateMeta = {}; APP.rateLog = []; APP.carriers = []; APP.rateInit = false;
+  rateSeed();
   try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
   allWiredInputs.forEach((el) => el._refresh && el._refresh());
   allWiredSelects.forEach((el) => el._refresh && el._refresh());
   if (window._refreshPackingUI) window._refreshPackingUI();
   renderFreightLog();
   renderHistoryLog();
+  renderRateTracker();
   renderAll();
 }
 
@@ -757,6 +789,156 @@ function wrapApplies(d, marketId, singleBale) {
   if (marketId === "korea") return true;
   if (marketId === "japan" || marketId === "middleEast") return !!d.wrapOther;
   return false;
+}
+
+// ---- Freight rate tracking: carrier + date stamp per lane, and a change history ----
+const RATE_KEYS = ["japan", "korea", "jebel", "jeddah", "hamad", "kuwait", "bahrain", "other", "other2"];
+const DEFAULT_CARRIERS = ["CMA", "MSC"];
+function rateLabel(key) { return key === "japan" ? "Japan" : key === "korea" ? "Korea" : mePortName(key); }
+function rateFlag(key) { return key === "japan" ? "🇯🇵" : key === "korea" ? "🇰🇷" : "🇦🇪"; }
+function rateGet(key) { return key === "japan" || key === "korea" ? APP.d.oceanFreight[key] : mePortFreightFor(APP.d, key); }
+function rateMetaFor(key) { return APP.rateMeta[key] || (APP.rateMeta[key] = { carrier: "", ts: null, last: 0 }); }
+function rateSeed() {
+  const now = Date.now();
+  RATE_KEYS.forEach((k) => {
+    const v = rateGet(k) || 0;
+    APP.rateMeta[k] = { carrier: "", ts: v > 0 ? now : null, last: v };
+    if (v > 0) APP.rateLog.push({ ts: now, key: k, label: rateLabel(k), carrier: "", from: null, to: v });
+  });
+  APP.rateInit = true;
+}
+function rateCommit(key) {
+  const m = rateMetaFor(key);
+  const v = rateGet(key) || 0;
+  if (v === m.last) return;
+  m.ts = Date.now();
+  APP.rateLog.push({ ts: m.ts, key, label: rateLabel(key), carrier: m.carrier || "", from: m.last > 0 ? m.last : null, to: v });
+  m.last = v;
+  if (APP.rateLog.length > 500) APP.rateLog.splice(0, APP.rateLog.length - 500);
+}
+function rateSetCarrier(key, name) {
+  name = (name || "").trim();
+  const m = rateMetaFor(key);
+  if (name === (m.carrier || "")) return;
+  m.carrier = name;
+  if (name && !DEFAULT_CARRIERS.includes(name) && !APP.carriers.includes(name)) APP.carriers.push(name);
+  const v = rateGet(key) || 0;
+  let last = null;
+  for (let i = APP.rateLog.length - 1; i >= 0; i--) if (APP.rateLog[i].key === key) { last = APP.rateLog[i]; break; }
+  if (last && !last.note && last.to === v && Date.now() - last.ts < 30 * 60 * 1000) {
+    last.carrier = name; // same quote just entered: attach the carrier to it
+  } else if (v > 0) {
+    m.ts = Date.now();
+    APP.rateLog.push({ ts: m.ts, key, label: rateLabel(key), carrier: name, from: v, to: v, note: "carrier" });
+  }
+}
+function rateDateText(ts) {
+  if (!ts) return { text: "no date", color: "var(--stone-400)" };
+  const days = Math.floor((Date.now() - ts) / 86400000);
+  const d = new Date(ts);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  const txt = d.toLocaleDateString("en-US", sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
+  const age = days <= 0 ? "today" : days + "d ago";
+  const color = days <= 14 ? "var(--emerald-700)" : days <= 30 ? "var(--stone-500)" : "#b45309";
+  return { text: txt + " · " + age, color };
+}
+function rateMetaHTML(key, compact) {
+  return `<div class="rate-meta" data-rate="${key}" style="display:flex; ${compact ? "flex-direction:column; align-items:flex-end; gap:2px; padding:0 0 6px;" : "align-items:center; justify-content:space-between; gap:8px; padding:0 0 8px;"}">
+    <input type="text" class="rate-carrier" list="carrierList" placeholder="Carrier" autocomplete="off" autocapitalize="characters" aria-label="Carrier" style="width:${compact ? "76px" : "120px"}; font-size:12px; padding:4px 6px; border:1px solid var(--stone-300); border-radius:6px; color:var(--stone-700); ${compact ? "text-align:right;" : ""}" />
+    <span class="rate-date mono" style="font-size:10.5px; white-space:nowrap;"></span></div>`;
+}
+function renderRateMeta() {
+  const dl = document.getElementById("carrierList");
+  if (dl) {
+    const names = DEFAULT_CARRIERS.concat(APP.carriers.filter((c) => !DEFAULT_CARRIERS.includes(c)));
+    const sig = names.join("|");
+    if (dl._sig !== sig) { dl._sig = sig; dl.innerHTML = names.map((n) => `<option value="${n.replace(/"/g, "&quot;")}"></option>`).join(""); }
+  }
+  document.querySelectorAll(".rate-meta").forEach((box) => {
+    const key = box.dataset.rate;
+    const m = rateMetaFor(key);
+    const inp = box.querySelector(".rate-carrier");
+    if (document.activeElement !== inp) inp.value = m.carrier || "";
+    const dt = rateDateText(m.ts);
+    const sp = box.querySelector(".rate-date");
+    sp.textContent = dt.text;
+    sp.style.color = dt.color;
+  });
+}
+function wireRateMeta() {
+  document.querySelectorAll("[data-rate-slot]").forEach((slot) => { slot.innerHTML = rateMetaHTML(slot.dataset.rateSlot, false); });
+  document.querySelectorAll(".rate-meta").forEach((box) => {
+    const key = box.dataset.rate;
+    box.querySelector(".rate-carrier").addEventListener("change", (e) => {
+      rateSetCarrier(key, e.target.value);
+      renderRateMeta();
+      renderRateTracker();
+      saveState();
+    });
+  });
+}
+function renderRateTracker() {
+  const cur = document.getElementById("rateCurrent");
+  const hist = document.getElementById("rateHistory");
+  const filt = document.getElementById("rateFilter");
+  if (!cur || !hist || !filt) return;
+  const fmt0 = (n) => "$" + fmt(n, 0);
+  // current rates
+  const rows = RATE_KEYS.filter((k) => rateGet(k) > 0 || rateMetaFor(k).ts).map((k) => {
+    const m = rateMetaFor(k);
+    const dt = rateDateText(m.ts);
+    return `<div class="market-row" style="padding:9px 16px;">
+      <span style="font-size:12.5px; color:var(--stone-700); line-height:1.3;"><b>${rateFlag(k)} ${rateLabel(k)}</b><br><span style="font-size:11px; color:var(--stone-400);">${m.carrier || "no carrier"}</span></span>
+      <span style="text-align:right; line-height:1.3;"><span class="mono" style="font-size:13px; font-weight:600;">${fmt0(rateGet(k))}</span><br><span class="mono" style="font-size:10.5px; color:${dt.color};">${dt.text}</span></span>
+    </div>`;
+  });
+  cur.innerHTML = rows.join("");
+  // filter options
+  const keys = RATE_KEYS.filter((k) => APP.rateLog.some((e) => e.key === k));
+  const sig = keys.map((k) => k + ":" + rateLabel(k)).join("|");
+  if (filt._sig !== sig) {
+    const keep = filt.value || "all";
+    filt._sig = sig;
+    filt.innerHTML = `<option value="all">All lanes</option>` + keys.map((k) => `<option value="${k}">${rateLabel(k)}</option>`).join("");
+    filt.value = keys.includes(keep) || keep === "all" ? keep : "all";
+  }
+  const sel = filt.value;
+  const list = APP.rateLog.filter((e) => sel === "all" || e.key === sel).slice().reverse().slice(0, 100);
+  if (!list.length) { hist.innerHTML = `<div style="padding:16px; font-size:12px; color:var(--stone-400);">No rate changes logged yet.</div>`; return; }
+  hist.innerHTML = list.map((e) => {
+    const d = new Date(e.ts).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    let right;
+    if (e.note === "carrier") right = `<span class="mono" style="font-size:12.5px; color:var(--stone-600);">${fmt0(e.to)} · carrier</span>`;
+    else if (e.from == null) right = `<span class="mono" style="font-size:12.5px; color:var(--stone-600);"><b>${fmt0(e.to)}</b> · start</span>`;
+    else {
+      const diff = e.to - e.from;
+      right = `<span class="mono" style="font-size:12.5px; color:var(--stone-600); white-space:nowrap;">${fmt0(e.from)} → <b>${fmt0(e.to)}</b> <span style="font-size:11px; color:${diff > 0 ? "var(--red-600)" : "var(--emerald-700)"};">${diff > 0 ? "+" : "−"}${fmt0(Math.abs(diff))}</span></span>`;
+    }
+    return `<div class="market-row" style="padding:9px 16px;">
+      <span style="font-size:12.5px; color:var(--stone-700); line-height:1.3;"><b>${d}</b> · ${rateFlag(e.key)} ${e.label || rateLabel(e.key)}<br><span style="font-size:11px; color:var(--stone-400);">${e.carrier || "no carrier"}</span></span>${right}</div>`;
+  }).join("");
+}
+
+// Middle East port picker (Calculate tab only). Jebel Ali is the base; the others swap in that
+// port's ocean freight. The Purchase worksheet deliberately keeps using the base (Jebel Ali).
+const ME_PORT_KEYS = ["jebel", "jeddah", "hamad", "kuwait", "bahrain", "other", "other2"];
+function mePortName(key) {
+  if (key === "other") return APP.d.mePorts.otherName || "Other";
+  if (key === "other2") return APP.d.mePorts.otherName2 || "Other 2";
+  return { jebel: "Jebel Ali", jeddah: "Jeddah", hamad: "Hamad", kuwait: "Kuwait", bahrain: "Bahrain" }[key];
+}
+function mePortFreightFor(d, key) {
+  if (key === "jebel") return d.oceanFreight.middleEast;
+  if (key === "other") return d.mePorts.otherFreight;
+  if (key === "other2") return d.mePorts.otherFreight2;
+  return d.mePorts[key];
+}
+function dCalc() {
+  if (APP.mePortSel === "other2" && !(APP.d.mePorts.otherFreight2 > 0)) APP.mePortSel = "jebel";
+  if (APP.mePortSel === "jebel") return APP.d;
+  const d = Object.assign({}, APP.d);
+  d.oceanFreight = Object.assign({}, APP.d.oceanFreight, { middleEast: mePortFreightFor(APP.d, APP.mePortSel) });
+  return d;
 }
 
 function calc(d) {
@@ -1934,6 +2116,7 @@ function wireInput(el, opts) {
     if (el.value === "" || isNaN(parseFloat(el.value))) {
       opts.set(0);
     }
+    if (opts.onCommit) opts.onCommit();
     el._refresh();
     renderAll();
   });
@@ -2026,12 +2209,14 @@ function renderCyMargin() {
   const c = APP.cyMargin;
   const note = document.getElementById("cyMarginCyNote");
   if (note) note.textContent = c.cy ? `= $${fmt(c.cy * ST_TO_MT)}/MT` : "";
+  const cmPort = document.getElementById("cyMarginPortNote");
+  if (cmPort) cmPort.textContent = "Middle East cost uses the port picked in the Cost CNF box: " + mePortName(APP.mePortSel) + ".";
   MARKETS.forEach(({ id }) => {
     const costEl = document.getElementById(`cyMarginCost-${id}`);
     if (!costEl) return;
     const outEl = document.getElementById(`cyMarginOut-${id}`);
     if (!c.cy) { costEl.textContent = "—"; outEl.textContent = "—"; outEl.className = "mono"; return; }
-    const cost = cnfCostFromCy(APP.d, id, c.cy);
+    const cost = cnfCostFromCy(dCalc(), id, c.cy);
     costEl.textContent = "$" + fmt(cost);
     if (c.sale[id]) {
       const m = c.sale[id] - cost;
@@ -2065,6 +2250,14 @@ function buildCostSalePriceBox() {
         </span>
       </span>`;
     box.appendChild(row);
+    if (id === "middleEast") {
+      const portRow = document.createElement("div");
+      portRow.style.cssText = "display:flex; align-items:center; gap:10px; padding:0 16px 8px; border-bottom:1px solid var(--stone-100);";
+      portRow.innerHTML = `
+        <select id="mePortSelect" aria-label="Middle East port" style="width:118px; font-size:13px; padding:5px 4px; border:1px solid var(--stone-300); border-radius:6px; background:#fff; color:var(--stone-800); text-align:center; text-align-last:center;">${ME_PORT_KEYS.map((k) => `<option value="${k}">${mePortName(k)}</option>`).join("")}</select>
+        <span class="mono" id="mePortSelFreight" style="font-size:11px; color:var(--stone-400); white-space:nowrap;"></span>`;
+      box.appendChild(portRow);
+    }
   });
   MARKETS.forEach(({ id }) => {
     const el = document.getElementById(`salePrice-${id}`);
@@ -2074,6 +2267,14 @@ function buildCostSalePriceBox() {
       set: (v) => (APP.salePrices[id] = v),
     });
   });
+  const portSel = document.getElementById("mePortSelect");
+  if (portSel) {
+    portSel.value = APP.mePortSel;
+    portSel.addEventListener("change", () => {
+      APP.mePortSel = portSel.value;
+      renderAll();
+    });
+  }
 }
 
 function buildImpliedFobBox() {
@@ -2114,13 +2315,13 @@ function buildLinkedPriceBox() {
 
   wireInput(document.getElementById("currentMarginInput"), {
     currency: true,
-    get: () => APP.prices.japan - calc(APP.d).japan.totalCostCNF,
+    get: () => APP.prices.japan - calc(dCalc()).japan.totalCostCNF,
     set: (v) => setAllPricesFromMargin(v),
   });
 }
 
 function onLinkedPriceChange(editedId, val) {
-  const r = calc(APP.d);
+  const r = calc(dCalc());
   const marginNow = val - r[editedId].totalCostCNF;
   MARKETS.forEach(({ id }) => {
     APP.prices[id] = id === editedId ? val : r[id].totalCostCNF + marginNow;
@@ -2128,7 +2329,7 @@ function onLinkedPriceChange(editedId, val) {
 }
 
 function setAllPricesFromMargin(margin) {
-  const r = calc(APP.d);
+  const r = calc(dCalc());
   MARKETS.forEach(({ id }) => {
     APP.prices[id] = r[id].totalCostCNF + margin;
   });
@@ -2153,6 +2354,7 @@ function buildMarketSpecificBox() {
         </span>
       </div>
       <div class="subrow"><span>Ocean Freight</span><input class="num" id="oceanFreight-${id}" inputmode="decimal" style="width:76px;" /></div>
+      ${rateMetaHTML(id === "middleEast" ? "jebel" : id, true)}
       <div class="subrow"><span>Commission</span><input class="num" id="commission-${id}" inputmode="decimal" style="width:76px;" /></div>
       ${extraRow}
     `;
@@ -2167,6 +2369,7 @@ function buildMarketSpecificBox() {
     wireInput(document.getElementById(`oceanFreight-${id}`), {
       get: () => APP.d.oceanFreight[id],
       set: (v) => (APP.d.oceanFreight[id] = v),
+      onCommit: () => { rateCommit(id === "middleEast" ? "jebel" : id); renderRateTracker(); },
     });
     wireInput(document.getElementById(`commission-${id}`), {
       get: () => APP.d.commission[id],
@@ -2441,10 +2644,12 @@ function buildMePortsTable() {
     { key: "kuwait", label: "Kuwait" },
     { key: "bahrain", label: "Bahrain" },
     { key: "other", labelId: "mePortRowLabel-other" },
+    { key: "other2", labelId: "mePortRowLabel-other2" },
   ];
   rows.forEach(({ key, label, base, labelId }) => {
     const row = document.createElement("div");
     row.className = "market-row";
+    row.id = `mePortRow-${key}`;
     row.innerHTML = `
       <span class="market-name" style="display:flex; flex-direction:column; align-items:flex-start; line-height:1.25;">
         <span><span ${labelId ? `id="${labelId}"` : ""}>${label || ""}</span>${base ? '<span class="tag-pill">base</span>' : ""}</span>
@@ -2475,12 +2680,18 @@ function renderMePortsTable() {
     { key: "kuwait", freight: APP.d.mePorts.kuwait, cost: meCostAtFreight(APP.d, APP.d.mePorts.kuwait) },
     { key: "bahrain", freight: APP.d.mePorts.bahrain, cost: meCostAtFreight(APP.d, APP.d.mePorts.bahrain) },
     { key: "other", freight: APP.d.mePorts.otherFreight, cost: meCostAtFreight(APP.d, APP.d.mePorts.otherFreight) },
+    { key: "other2", freight: APP.d.mePorts.otherFreight2, cost: meCostAtFreight(APP.d, APP.d.mePorts.otherFreight2) },
   ];
 
   const otherLabelEl = document.getElementById("mePortRowLabel-other");
   if (otherLabelEl) otherLabelEl.textContent = APP.d.mePorts.otherName || "Other";
+  const other2LabelEl = document.getElementById("mePortRowLabel-other2");
+  if (other2LabelEl) other2LabelEl.textContent = APP.d.mePorts.otherName2 || "Other 2";
+  const row2 = document.getElementById("mePortRow-other2");
+  if (row2) row2.style.display = APP.d.mePorts.otherFreight2 > 0 ? "" : "none";
 
-  const margin = APP.salePrices.middleEast - jebelCost;
+  const selCost = ports.find((x) => x.key === APP.mePortSel).cost;
+  const margin = APP.salePrices.middleEast - selCost;
 
   ports.forEach(({ key, freight, cost }) => {
     const freightEl = document.getElementById(`mePortFreight-${key}`);
@@ -2512,7 +2723,7 @@ function renderMePortsTable() {
 
 /* ---------- render / recompute ---------- */
 function renderAll() {
-  const r = calc(APP.d);
+  const r = calc(dCalc());
   const cy = calcCY(APP.d);
 
   MARKETS.forEach(({ id }) => {
@@ -2542,7 +2753,7 @@ function renderAll() {
     }
 
     const fobEl = document.getElementById(`impliedFob-${id}`);
-    if (fobEl) fobEl.textContent = "$" + fmt(impliedFob(APP.d, id, APP.targetCnf)) + "/ST";
+    if (fobEl) fobEl.textContent = "$" + fmt(impliedFob(dCalc(), id, APP.targetCnf)) + "/ST";
 
     const priceInput = document.getElementById(`price-${id}`);
     if (priceInput && priceInput._refresh) priceInput._refresh();
@@ -2551,8 +2762,22 @@ function renderAll() {
   const marginInputEl = document.getElementById("currentMarginInput");
   if (marginInputEl && marginInputEl._refresh) marginInputEl._refresh();
 
+  const portSelEl = document.getElementById("mePortSelect");
+  if (portSelEl) {
+    const vis = ME_PORT_KEYS.filter((k) => k !== "other2" || APP.d.mePorts.otherFreight2 > 0);
+    const optSig = vis.map((k) => k + ":" + mePortName(k)).join("|");
+    if (portSelEl._sig !== optSig) {
+      portSelEl._sig = optSig;
+      portSelEl.innerHTML = vis.map((k) => `<option value="${k}">${mePortName(k)}</option>`).join("");
+    }
+    if (portSelEl.value !== APP.mePortSel) portSelEl.value = APP.mePortSel;
+    const fEl = document.getElementById("mePortSelFreight");
+    if (fEl) fEl.textContent = "$" + fmt(mePortFreightFor(APP.d, APP.mePortSel), 0) + "/FCL";
+  }
+
   renderCyMargin();
   renderMePortsTable();
+  renderRateMeta();
   pwRefreshLiveSellDependents();
 
   saveState();
@@ -2573,12 +2798,20 @@ function wireTopLevel() {
 
   wireSelect(document.getElementById("shrinkPct"), { get: () => APP.d.shrinkPct, set: (v) => (APP.d.shrinkPct = v) });
 
-  wireInput(document.getElementById("mePort-jeddah"), { get: () => APP.d.mePorts.jeddah, set: (v) => (APP.d.mePorts.jeddah = v) });
-  wireInput(document.getElementById("mePort-hamad"), { get: () => APP.d.mePorts.hamad, set: (v) => (APP.d.mePorts.hamad = v) });
-  wireInput(document.getElementById("mePort-kuwait"), { get: () => APP.d.mePorts.kuwait, set: (v) => (APP.d.mePorts.kuwait = v) });
-  wireInput(document.getElementById("mePort-bahrain"), { get: () => APP.d.mePorts.bahrain, set: (v) => (APP.d.mePorts.bahrain = v) });
-  wireInput(document.getElementById("mePort-otherFreight"), { get: () => APP.d.mePorts.otherFreight, set: (v) => (APP.d.mePorts.otherFreight = v) });
+  [["jeddah", "jeddah"], ["hamad", "hamad"], ["kuwait", "kuwait"], ["bahrain", "bahrain"], ["otherFreight", "other"], ["otherFreight2", "other2"]].forEach(([prop, rk]) => {
+    wireInput(document.getElementById("mePort-" + prop), {
+      get: () => APP.d.mePorts[prop],
+      set: (v) => (APP.d.mePorts[prop] = v),
+      onCommit: () => { rateCommit(rk); renderRateTracker(); },
+    });
+  });
 
+  const otherName2El = document.getElementById("mePort-otherName2");
+  otherName2El.value = APP.d.mePorts.otherName2;
+  otherName2El.addEventListener("input", () => {
+    APP.d.mePorts.otherName2 = otherName2El.value || "Other 2";
+    renderAll();
+  });
   const otherNameEl = document.getElementById("mePort-otherName");
   otherNameEl.value = APP.d.mePorts.otherName;
   otherNameEl.addEventListener("input", () => {
@@ -2747,6 +2980,7 @@ function init() {
   applyPriceListSeed();
   applyChangeLogSeed();
   loadState();
+  if (!APP.rateInit) rateSeed();
   buildCostSalePriceBox();
   buildCyMarginBox();
   buildImpliedFobBox();
@@ -2757,6 +2991,8 @@ function init() {
   buildPriceListTable("priceTable-alfalfa", ALFALFA_ROWS, "alfalfa", MARKETS.concat([{ id: "china", emoji: "🇨🇳" }]), "Alfalfa");
   buildPriceListTable("priceTable-other", OTHER_ROWS, "otherCommodities", OTHER_COLS, "Other");
   buildPriceListTable("priceTable-grassStraw", GRASS_STRAW_ROWS, "grassStraw", GRASS_STRAW_COLS, "Grass Straw");
+  wireRateMeta();
+  document.getElementById("rateFilter").addEventListener("change", renderRateTracker);
   wireTopLevel();
   wireTabs();
   wireReset();
@@ -2767,8 +3003,10 @@ function init() {
   renderHistoryLog();
   renderPurchaseTab();
   renderAll();
+  renderRateTracker();
 }
 init();
 </script>
+<datalist id="carrierList"></datalist>
 </body>
 </html>
